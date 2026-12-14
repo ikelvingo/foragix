@@ -52,7 +52,7 @@ const EXA_OK = JSON.stringify({ results: [{ title: 'E', url: 'https://e.example'
 function makeEngine(options = {}) {
     const adapters = options.adapters ?? ADAPTERS;
     const config = parseConfig(options.yaml ?? CONFIG_TWO, { lookup: createSchemaLookup(adapters) });
-    const credentials = loadCredentials({ env: options.env ?? { TAVILY_API_KEY: 'k1', EXA_API_KEY: 'k2' } });
+    const credentials = options.credentials ?? loadCredentials({ env: options.env ?? { TAVILY_API_KEY: 'k1', EXA_API_KEY: 'k2' } });
     const db = SqliteAdapter.open(options.dbPath ?? ':memory:', { wal: options.dbPath !== undefined }, options.now ?? Date.now);
     applySchema(db, DDL);
     writeSchemaVersion(db);
@@ -571,5 +571,48 @@ test('concurrency: two connections set different bits at the same time without o
     finally {
         rmSync(dir, { recursive: true, force: true });
     }
+});
+test('billing identity survives source changes but still detects a different key after an unauthenticated start', () => {
+    const { db, config, close } = makeEngine({ env: {} });
+    const boot = (credentials) => new Engine({ db, config, credentials, adapters: new Map(ADAPTERS.map(a => [a.id, a])), fetchImpl: fakeFetch({}) }).bootstrap();
+    const env = loadCredentials({ env: { TAVILY_API_KEY: 'a', EXA_API_KEY: 'b' } });
+    const file = loadCredentials({ env: {}, filePaths: ['host'], readFile: () => 'TAVILY_API_KEY=a\nEXA_API_KEY=b' });
+    try {
+        boot(env);
+        db.addUsed('tavily', 'month', 40, null);
+        const pool = db.getProvider('tavily')?.pool_id;
+        assert.equal(pool, 'tavily|' + env.fingerprint(['TAVILY_API_KEY']));
+        db.setNeedsMigration('exa', true);
+        boot(file);
+        assert.equal(db.getProvider('tavily')?.needs_migration, 0);
+        assert.equal(db.getProvider('tavily')?.pool_id, pool);
+        assert.equal(db.getProvider('exa')?.needs_migration, 1);
+        boot(loadCredentials({ env: { TAVILY_API_KEY: 'changed' } }));
+        assert.equal(db.getProvider('tavily')?.needs_migration, 1);
+        assert.equal(db.getProvider('tavily')?.month_used, 40);
+    }
+    finally {
+        close();
+    }
+});
+test('file to environment with the same key preserves the existing pool', () => {
+    const file = loadCredentials({ env: {}, filePath: 'keys', readFile: () => 'EXA_API_KEY=x' });
+    const { db, config, close } = makeEngine({ credentials: file });
+    try {
+        const pool = db.getProvider('exa')?.pool_id;
+        const credentials = loadCredentials({ env: { EXA_API_KEY: 'x' } });
+        new Engine({ db, config, credentials, adapters: new Map(ADAPTERS.map(a => [a.id, a])), fetchImpl: fakeFetch({}) }).bootstrap();
+        assert.equal(db.getProvider('exa')?.pool_id, pool);
+        assert.equal(db.getProvider('exa')?.needs_migration, 0);
+    }
+    finally {
+        close();
+    }
+});
+test('an explicit credential file excludes process credentials and other files', () => {
+    const credentials = loadCredentials({ env: { EXA_API_KEY: 'env' }, filePath: 'keys', filePaths: ['host'],
+        readFile: path => path === 'keys' ? 'TAVILY_API_KEY=a' : 'EXA_API_KEY=host' });
+    assert.equal(credentials.has('EXA_API_KEY'), false);
+    assert.equal(credentials.has('TAVILY_API_KEY'), true);
 });
 //# sourceMappingURL=review-fixes.test.js.map

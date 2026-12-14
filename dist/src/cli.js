@@ -188,7 +188,7 @@ Options:
   --config <path>        Config file (default: ~/.foragix/config.yaml; the built-in defaults
                          apply when it is absent)
   --data-dir <path>      Writable data directory (default: ~/.foragix)
-  --credentials <path>   Credential file (replaces the .env search entirely)
+  --credentials <path>   Credential file (replaces all other credential sources)
   --input-json           Read the request as JSON from stdin
   --problems             status only: list abnormal providers only
   --help                 Print this text
@@ -335,7 +335,7 @@ export async function runCli(argv, ioOverrides = {}) {
             return EXIT_REFUSED;
         // The host is a variable, never a constant: the default host is the current Linux user's
         // environment (plain process variables). A working-directory `.env` beats it; a host may
-        // declare itself with FORAGIX_HOST_ENV and its layer wins; `--credentials` replaces both.
+        // declare itself with FORAGIX_HOST_ENV and its layer wins; `--credentials` replaces all three.
         const explicitCredentials = args.credentialFilePath ?? io.env['FORAGIX_CREDENTIALS'] ?? null;
         const credentialFilePaths = agentEnvFiles(io.env, io.cwd ?? process.cwd(), explicitCredentials);
         if ((command === 'search' || command === 'information') && (query === null || query.trim() === '')) {

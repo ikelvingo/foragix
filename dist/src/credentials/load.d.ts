@@ -10,8 +10,8 @@ export interface CredentialView {
     has(name: string): boolean;
     /** Retrieve a credential value. For use only when issuing requests — it must never be written to logs, SQLite, or error messages. */
     get(name: string): string | null;
-    /** Returns the fingerprint when all names are present, otherwise null. */
-    fingerprint(names: readonly string[]): string | null;
+    /** Returns the fingerprint when all names are present, otherwise null. historicalSource is for matching stored pool IDs only. */
+    fingerprint(names: readonly string[], historicalSource?: CredentialSource): string | null;
     /** Redacted description, safe to write to logs and status output. */
     describe(names: readonly string[]): CredentialPresence[];
 }

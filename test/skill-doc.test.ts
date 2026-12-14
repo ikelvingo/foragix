@@ -29,3 +29,9 @@ test('the skill documents the information command and its structured categories'
   assert.match(skill, /encyclopedia/i);
   assert.match(skill, /weather/i);
 });
+
+test('discovery leads with research and page reading, with safe migration guidance', () => {
+  const intro = description(skill).split('information')[0]!;
+  for (const intent of ['search', 'fetch', 'research', '联网', '正文']) assert.ok(intro.includes(intent), intent);
+  assert.doesNotMatch(skill, /rm -f .*foragix\.db|allow_paid: false/);
+});

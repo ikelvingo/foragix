@@ -23,8 +23,8 @@ export interface CredentialView {
   has(name: string): boolean;
   /** Retrieve a credential value. For use only when issuing requests — it must never be written to logs, SQLite, or error messages. */
   get(name: string): string | null;
-  /** Returns the fingerprint when all names are present, otherwise null. */
-  fingerprint(names: readonly string[]): string | null;
+  /** Returns the fingerprint when all names are present, otherwise null. historicalSource is for matching stored pool IDs only. */
+  fingerprint(names: readonly string[], historicalSource?: CredentialSource): string | null;
   /** Redacted description, safe to write to logs and status output. */
   describe(names: readonly string[]): CredentialPresence[];
 }
@@ -63,7 +63,7 @@ interface LoadOptions {
 }
 
 export function loadCredentials(options: LoadOptions = {}): CredentialView {
-  const env = options.env ?? process.env;
+  const env = options.filePath != null ? {} : (options.env ?? process.env);
   const readFile = options.readFile ?? ((p: string) => readFileSync(p, 'utf8'));
 
   const fromEnv = new Map<string, string>();
@@ -74,13 +74,13 @@ export function loadCredentials(options: LoadOptions = {}): CredentialView {
   const fromFile = new Map<string, string>();
   // A caller-named file replaces the layered search entirely; otherwise the passed layers are
   // read in order, and the later file wins, so the most specific layer is read last.
-  const files = options.filePath ? [options.filePath] : (options.filePaths ?? []);
+  const files = options.filePath != null ? [options.filePath] : (options.filePaths ?? []);
   for (const path of files) {
     let text: string;
     try {
       text = readFile(path);
     } catch (err) {
-      // A missing or unreadable file is not fatal: the environment may already provide every
+      // A missing or unreadable file contributes no credentials. Only implicit layers can fall back to an environment
       // credential. A read failure is reported to stderr with the path only, never the content.
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') {
@@ -112,13 +112,13 @@ export function loadCredentials(options: LoadOptions = {}): CredentialView {
     get(name) {
       return resolved.get(name)?.value ?? null;
     },
-    fingerprint(names) {
+    fingerprint(names, historicalSource) {
       if (names.length === 0) return null;
       const parts: string[] = [];
       for (const name of names) {
         const entry = resolved.get(name);
         if (entry === undefined) return null; // any missing one means no fingerprint can be given
-        parts.push(`${name}\u0000${entry.value}\u0000${entry.source}`);
+        parts.push(`${name}\u0000${entry.value}\u0000${historicalSource ?? entry.source}`);
       }
       // Sorted so the fingerprint is order-independent: reordering credentials is not a change.
       parts.sort();

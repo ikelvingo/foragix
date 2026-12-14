@@ -51,25 +51,26 @@ export class Engine {
     reseedIfStale(provider, adapter) {
         const init = adapter.init(provider.account);
         const digest = digestOf(provider.account);
-        const poolId = poolIdOf(provider, adapter, this.deps.credentials);
         const row = this.deps.db.getProvider(provider.id);
         if (row === null)
             return;
         const versionChanged = row.static_version !== init.version;
         const accountChanged = row.account_digest !== digest;
-        // A pool identity contains the credential fingerprint. A process that started without
-        // credentials sees 'none'; treating 'none' ↔ a real key as a change would brick the provider
-        // for good the first time it boots unauthenticated. Only a real key switching to a different
-        // real key is a billing-pool change.
-        // The pool identity is compared by its SEMANTIC component — the credential fingerprint —
-        // never by the serialized string: a poolId composition revision (serializer change) must
-        // not be read as a billing-pool change. The serialization difference is repaired by
-        // writeStatic below; the fingerprint is the only part whose change can mean the counters
-        // stopped being comparable.
-        const oldFingerprint = row.pool_id === null ? 'none' : (row.pool_id.split('|')[1] ?? 'none');
-        const newFingerprint = poolId.split('|')[1] ?? 'none';
-        const poolChanged = oldFingerprint !== 'none' && newFingerprint !== 'none' && oldFingerprint !== newFingerprint;
-        if (!versionChanged && !accountChanged && !poolChanged)
+        // Auth retries track source context. A billing pool survives moving the same key
+        // between a file and the environment. Keep the stored hash when it matches either
+        // historical encoding, including rows with an obsolete account digest suffix.
+        const names = provider.credentials.filter(c => c.required).map(c => c.name);
+        const credentials = this.deps.credentials;
+        const previous = row.pool_id?.split('|')[1] ?? 'none';
+        const current = credentials.fingerprint(names);
+        const poolChanged = current !== null && previous !== 'none' && previous !== current
+            && previous !== credentials.fingerprint(names, 'env')
+            && previous !== credentials.fingerprint(names, 'file');
+        // Remember the first real key even after an unauthenticated boot. Temporary
+        // absence must never erase a known pool during a version or account reseed.
+        const fingerprint = poolChanged || previous === 'none' ? (current ?? 'none') : previous;
+        const poolId = `${adapter.id}|${fingerprint}`;
+        if (!versionChanged && !accountChanged && row.pool_id === poolId)
             return;
         const unitChanged = row.unit !== null && row.unit !== init.unit;
         const periodShapeChanged = (row.day_limit !== null && init.dayLimit === null) || (row.month_limit !== null && init.monthLimit === null);
@@ -735,23 +736,6 @@ export class Engine {
 function digestOf(account) {
     const keys = Object.keys(account).sort();
     return keys.map((k) => `${k}=${JSON.stringify(account[k])}`).join('&');
-}
-/**
- * Billing pool identity. Determined jointly by the account tier and the **credential fingerprint** —
- * changing credentials means changing account, so the old usage is not comparable with the new pool and
- * `needs_migration` must be set rather than continuing to accumulate.
- * Contains hashes only, never any credential content.
- */
-/**
- * Billing-pool identity = the credential fingerprint ONLY (the memo the field comment always
- * claimed). Account fields — region switches like `base_url`, `capped_free`, tier flags — are
- * accounted for by the accountDigest reseed path (writeStatic) and must NOT brick automatic
- * use through `needs_migration`: they never change what a unit means.
- */
-function poolIdOf(provider, adapter, credentials) {
-    const required = provider.credentials.filter((c) => c.required).map((c) => c.name);
-    const fingerprint = credentials.fingerprint(required) ?? 'none';
-    return `${adapter.id}|${fingerprint}`;
 }
 /**
  * The next period boundary, binary-searched to the true boundary; null when it cannot be determined.

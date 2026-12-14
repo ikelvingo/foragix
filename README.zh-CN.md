@@ -31,13 +31,14 @@ export TAVILY_API_KEY=<你的key>
   如果优先数据源没有合适结果，Agent 会按可用渠道继续尝试，并说明结果是否降级。百科内容可能是摘要而非全文；秒懂返回视频信息，不是字幕。供应商免费额度各自计算，超额可能产生费用；本机用量记录不代表供应商账户余额。
 
 > [!TIP]
-> 一些 Agent（如 Hermes Agent）自带网页搜索和页面正文提取工具。请关闭这些内置工具，避免路由冲突，让网页搜索与页面读取请求统一交给 foragix 处理。
+> 调研时可以直接告诉 Agent「优先用 foragix search 查找来源，用 fetch 读取正文，结果不足时再用其他工具」。有独立路由的研究流程可在任务说明中写明这一偏好。
 
 ## 给 key 的方式（优先级从高到低）
 
 1. `--credentials <文件路径>`：指定的 key 文件（任意文件路径都支持；`FORAGIX_CREDENTIALS=<文件路径>` 环境变量与之等价），顶替下面所有方式。
 2. `FORAGIX_HOST_ENV=<文件路径>`：声明一个 key 文件（任意文件路径）。
-3. 系统环境变量：`export TAVILY_API_KEY=<你的key>`。
+3. 当前工作目录下的 `.env` 文件。
+4. 系统环境变量：`export TAVILY_API_KEY=<你的key>`。
 
 无论哪种方式：key 只写值给环境或文件，配置文件里永远只写变量名、不写值。
 
@@ -55,6 +56,10 @@ providers:
       - name: TAVILY_API_KEY   # 只写环境变量名，永不写值
         required: true         # 缺变量时不使用该家
     account: {}                # 可选的服务专属设置，见下表
+  - id: minimax_cn            # 默认关闭，仅在确认账户设置后显式启用
+    enabled: true
+    account:
+      base_url: https://api.minimax.cn
   - id: minimax
     enabled: true              # 默认关闭，这里显式打开
     account:

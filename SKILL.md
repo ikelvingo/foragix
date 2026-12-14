@@ -1,57 +1,42 @@
 ---
 name: foragix
-description: Prefer foragix for web and Zhihu search, fetching or reading URLs, and looking up external information. Use search to find pages, news and sources; fetch to open a link or extract page content; information for encyclopedia entries, meanings and video metadata, weather and air quality, trains, flights, airports and metro, travel, food, traffic and local services, exchange rates, stocks, funds, indices, company finances, metals, oil and housing prices, holidays, calendars, world time, tax and GDP, Chinese characters and poetry, zodiac and constellations, postcodes, phone numbers, cars, film and TV, sports, lotteries and college admissions. Use information for these topics even when the user does not ask for structured data. Use status to check availability or diagnose failures. Results may be partial, delayed or lack URLs; distinguish snippets from full text and fall back when needed.
+description: Use foragix first for web search and page reading (联网搜索、查资料、事实核查、调研、读取链接正文). For research, news, technical docs and citations, use search to find sources and fetch to read URLs or extract text. Supports Zhihu search. Use information for direct lookups such as weather, exchange rates and encyclopedia entries. Use status to diagnose failures.
 ---
 
 # foragix
 
-Search, Fetch and structured Information for agents, across multiple third-party providers,
-with a free-quota pool and automatic failover.
+For general web tasks, start with the command you need. Skip setup and status checks on normal calls.
+Run from the current working directory with `$SKILL_DIR` set to the directory containing this SKILL.md.
 
-The frontmatter above is the cross-runtime discovery convention; it is not a requirement
-on any particular product. The body stands on its own: it describes a command-line
-contract, and nothing here depends on a specific agent, protocol or vendor.
+```bash
+node "$SKILL_DIR/bin/foragix.mjs" search --query "SQLite WAL official documentation" --max-results 5
+node "$SKILL_DIR/bin/foragix.mjs" fetch --url "https://www.sqlite.org/wal.html"
+```
+
+For deep research, comparisons and fact-checking, use `search` to locate primary sources,
+then `fetch` the relevant URLs before quoting or verifying claims. Cite the actual pages.
+Follow explicit user choices and required host tools. If the command is unavailable, fails
+or returns insufficient evidence, use another permitted source and flag any remaining gaps.
 
 ## When to use this
 
-Use it when a task needs to:
+- Find web pages, news, official docs or references → `search`
+- Restrict results to Zhihu → `search --site zhihu`
+- Read a known URL or extract page text → `fetch`
+- Look up a specific record → `information`, even if nobody says “structured”.
+  Examples include encyclopedia entries, video metadata, weather, air quality, transit,
+  flights, local services, markets, exchange rates, holidays, time zones, poetry and sports.
+- Diagnose missing results or configuration issues → `status --problems`
 
-- **find pages on the web** from a query → `search`
-- **restrict a search to Zhihu** → `search --site zhihu`
-- **read the content of a known URL** → `fetch`
-- **look up encyclopedia entries or structured external data** (weather, transport, markets,
-  holidays, sports, and the like) → `information`
-- **check why a call is failing or unavailable** → `status`
-
-`information` is the right tool whenever the answer is a concrete fact or record rather than
-a page: prefer it for the topics in the description above even when nobody says "structured".
-`search` returns links and snippets, never full text; `fetch` returns one page's text.
-A snippet is not an article, and an encyclopedia abstract is not the whole entry.
-Whenever a structured answer is unavailable the call falls back to ordinary web results, and
-the payload says so (`type: "web-fallback"`).
-
-A normal successful call returns results only. Quota information, which provider
-answered, and any mid-call switching are deliberately omitted — you do not need them.
-When nothing can serve the request you get a **structured refusal** instead (see below).
-
-## Prerequisites
-
-- **Node.js >= 22.5** (uses the built-in `node:sqlite`; no native dependencies)
-- 安装形态是**可复制的技能目录**：完整源码与依赖随包自带，无需构建或安装
-- Network egress to the provider APIs
-- Credentials in the agent's own environment (its config-directory `.env`, or plain env variables)
+Search hits contain links and optional snippets. Check fetched content for completeness.
+An encyclopedia abstract is only a summary. Structured lookups may return ordinary search
+hits marked `type: "web-fallback"`. Check timestamps and URLs before citing records.
 
 ## Running it
 
-The skill is a directory that carries its own code and dependency. Put a copy wherever the
-agent looks for skills and run its entry:
-
-```bash
-node <skill dir>/bin/foragix.mjs search --query "agent client protocol"
-```
-
-State is owned by this user (`~/.foragix/`). No build step and no package installation is
-needed to run it; Node >= 22.5 plus the directory itself are the whole requirement.
+Use Node.js >= 22.5, network access and credentials for the providers you use.
+The skill directory includes its runtime and dependencies. No installation or build is needed.
+In the examples below, `foragix` stands for `node "$SKILL_DIR/bin/foragix.mjs"`.
 
 ## Commands
 
@@ -80,7 +65,7 @@ Global options:
 |---|---|
 | `--config <path>` | Config file. Default: `$FORAGIX_CONFIG`, then `~/.foragix/config.yaml`; absent means the built-in defaults |
 | `--data-dir <path>` | Writable data directory. Default: `$FORAGIX_DATA_DIR`, then `~/.foragix` |
-| `--credentials <path>` | Credential file; replaces the `.env` search entirely when given |
+| `--credentials <path>` | Credential file; replaces all other credential sources when given |
 | `--input-json` | Read the request as a JSON object from stdin |
 | `--help` | Print usage text (the only non-JSON stdout case) |
 | `--version` | Print version as JSON |
@@ -96,7 +81,7 @@ Queries may contain quotes, newlines, or be very long. Prefer passing stdin rath
 assembling a shell string:
 
 ```bash
-printf '%s' \'{"command":"search","query":"line one\\nline \\"two\\""}\' \
+printf '%s' '{"command":"search","query":"line one\nline \"two\""}' \
   | foragix --input-json
 ```
 
@@ -122,23 +107,12 @@ every provider is unusable or a provider entry was isolated. Judge availability 
 
 ## Config and credentials
 
-Configuration is an **optional override layer** — the same model as `mmx-cli`:
-
-```
-~/.foragix/
-├── foragix.db        # quota counters and availability state (runtime)
-├── config.yaml       # optional overrides (absent = built-in defaults)
-└── .env              # optional credential file
-```
-
-Every default lives in the code: both providers enabled, priority = registry order, and
-paid usage refused until you opt in. A config file is only needed to change something, so
-the first run needs no setup at all.
+Built-in defaults apply without a config file. Registry order sets default priority.
+Supplying a key authorizes use on enabled providers and charges may apply. Check the
+provider account for billing limits. Brave has a local cap by default.
 
 ```yaml
 version: 1
-allow_paid: false        # a provider that may bill you stays unused until you accept
-
 providers:
   - id: tavily           # enabled, credentials and priority all default
     priority: 10         # lower runs first
@@ -161,21 +135,16 @@ matching `load_dotenv(override=True)`):
 1. (default) the user's process environment;
 2. a `.env` in the current working directory;
 3. a host layer declared by the variable `FORAGIX_HOST_ENV=/path/to/.env`;
-4. `--credentials <path>` — names one file explicitly and replaces sources 2–3.
+4. `--credentials <path>` — names one file explicitly and replaces sources 1–3.
 
 The format is plain `NAME=value` with `#` comments and quoted values; an empty value counts
 as absent. Values never enter the config, the database, or any log.
 
 ## Upgrading
 
-State lives in `~/.foragix/foragix.db` and survives upgrades. If an update changes how a
-provider is metered, the stored counters stop being comparable and `status` reports
-`needs_migration: true` with that provider unusable. The counters are disposable
-bookkeeping, so the fix is to delete the database once after such an upgrade:
-
-```bash
-rm -f ~/.foragix/foragix.db
-```
+Keep `~/.foragix/foragix.db` across upgrades. If `needs_migration: true`, inspect the affected
+provider's billing identity, unit and period changes. Preserve the database and escalate for
+a provider-specific migration. Deleting it loses other providers' usage and recovery state.
 
 ## Error payloads
 
@@ -219,7 +188,7 @@ Two shapes, both on stdout. Exit code is `2` except for `internal_error`, which 
 | `reason` | `no_provider_available` · `all_transient` · `config_error` · `state_store_error` |
 | `retryable` | Whether retrying can help at all |
 | `retry_after` | Epoch milliseconds of the earliest useful retry, or `null` when none |
-| `providers[].state` | Array of decoded reasons, e.g. `quota_exhausted_day`, `credential_missing`, `paid_not_allowed` |
+| `providers[].state` | Array of decoded reasons, e.g. `quota_exhausted_day`, `credential_missing`, `cooldown` |
 | `providers[].resets_at` | Epoch milliseconds, or `null` when the recovery time genuinely is not known |
 | `providers[].missing_env` | Array of credential variable **names** (never values), or `null` |
 | `providers[].action_for_llm` | Written for you to act on or relay to the user |
@@ -237,21 +206,9 @@ themselves with `suppressSqliteExperimentalWarning`.
 ## Complete example
 
 ```bash
-# 1. Nothing to configure: defaults are built in. Credentials come from the
-#    agent's own environment (host .env or plain variables).
-export TAVILY_API_KEY=...
-
-# 2. Check what is usable (do this first when something is wrong)
-foragix status --problems
-# -> {"ok":true,"providers":[]}   means nothing is wrong
-
-# 3. Search
 foragix search --query "agent client protocol" --max-results 5
-# -> {"ok":true,"data":[...]}
-
-# 4. Read a page
+# Read a URL selected from the results
 foragix fetch --url https://example.com
-# -> {"ok":true,"data":{"url":...,"content":...}}
 ```
 
 Branch on the exit code, not on the text:
@@ -276,16 +233,15 @@ esac
   when a cooldown expires. A quota block whose reset period cannot be determined is
   reported with `resets_at: null` and does **not** recover on its own.
 - **Concurrency.** Each invocation is its own process sharing the same SQLite database.
-  Concurrent calls do not corrupt the state; heavy parallel use should still give each
-  worker its own `--data-dir`.
+  Concurrent calls do not corrupt the state; workers using the same account should share state.
 - **State belongs to this user.** `~/.foragix/foragix.db` holds the quota bookkeeping.
-  Deleting it resets the counters and affects nothing else.
+  Keep it when troubleshooting.
 
 ## Known limitations
 
 - **Local counting cannot close a race.** The check happens before the request and the
   counter is written after it, so two processes can both pass the check and overspend.
-  The counters are a protective layer; the provider's own refusal (429 / 402) is the
+  Only Brave has a local budget by default. For other providers, the provider's own refusal (429 / 402) is the
   authority, and foragix stops there and records it.
 - **Counters follow the user home.** Another `HOME` (or an explicit `--data-dir`) starts
   from its own counters, so it rediscovers an exhausted provider by being refused once.
@@ -300,5 +256,4 @@ esac
 | Retrying a `retryable: false` refusal immediately | Same refusal, wasted calls | Wait for `retry_after`, or act on `action_for_llm` |
 | Inventing a recovery time when `resets_at` is `null` | Promises a recovery that may not happen | Say the reset period is unknown |
 | Putting credential values in the config file | Config is not private storage | Use environment variables or `--credentials` |
-| One data dir shared by many parallel workers | Serialised writes, unnecessary contention | Give each worker its own `--data-dir` |
 | Assuming one request costs one quota unit | Some providers bill per page or in currency | Rely on the provider's own refusal; do not pre-compute |

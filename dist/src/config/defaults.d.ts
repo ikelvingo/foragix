@@ -13,7 +13,7 @@ import type { Config } from './types.js';
 /** Used when no config file exists. Kept small so the whole default policy stays readable. */
 export declare const CONFIG_VERSION = 1;
 /**
- * Every registered adapter, enabled, ordered by registry position.
+ * Every registered adapter in registry order, using the defaultEnabled policy it declares.
  *
  * `allowPaid` is left null so each provider inherits the top-level `allowPaid: false`: providers
  * that depend on account-side setup (defaultEnabled false) stay off until the owner enables them.

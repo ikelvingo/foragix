@@ -32,13 +32,14 @@ Once installed, the agent uses it through `SKILL.md`; run `status` any time to c
   If the preferred source has no suitable result, the agent tries other available channels and indicates when the result is a fallback. Baike content may be a summary rather than the full entry; Miaodong returns video information, not subtitles. Provider free quotas are counted separately, and exceeding them may incur charges; local usage records do not represent the balance in a provider account.
 
 > [!TIP]
-> Some agents, such as Hermes Agent, provide their own web-search and page-extraction tools. Disable those built-in tools to avoid competing routes and have web-search and page-reading requests go through foragix.
+> For web research, ask the agent to use foragix `search` to find sources and `fetch` to read them. Keep other tools available for fallback. Research workflows with their own routing may need this preference in the task instructions.
 
 ## Ways to hand over a key (highest priority first)
 
 1. `--credentials <file path>`: use this key file (any file path works; the environment variable `FORAGIX_CREDENTIALS=<file path>` is equivalent); it replaces every way below.
 2. `FORAGIX_HOST_ENV=<file path>`: declare a key file (any file path).
-3. System environment variables: `export TAVILY_API_KEY=<your key>`.
+3. A `.env` file in the current working directory.
+4. System environment variables: `export TAVILY_API_KEY=<your key>`.
 
 Whichever way: the key value goes only to the environment or that file — the config file always names the variable and never holds the value.
 
@@ -56,6 +57,10 @@ providers:
       - name: TAVILY_API_KEY   # the environment variable NAME, never the value
         required: true         # without the variable the provider is not used
     account: {}                # optional provider-specific settings; see the table below
+  - id: minimax_cn            # default-off: enable explicitly only when intended
+    enabled: true
+    account:
+      base_url: https://api.minimax.cn
   - id: minimax
     enabled: true              # default-off; turned on explicitly here
     account:

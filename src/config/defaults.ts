@@ -18,7 +18,7 @@ export const CONFIG_VERSION = 1;
 const PRIORITY_STEP = 10;
 
 /**
- * Every registered adapter, enabled, ordered by registry position.
+ * Every registered adapter in registry order, using the defaultEnabled policy it declares.
  *
  * `allowPaid` is left null so each provider inherits the top-level `allowPaid: false`: providers
  * that depend on account-side setup (defaultEnabled false) stay off until the owner enables them.
@@ -53,7 +53,7 @@ export function renderDefaultConfigYaml(adapters: readonly ProviderAdapter[]): s
     '# Every field except `id` has a default, so it only needs to state what you want different;',
     '# deleting it falls back to the same values built into the code.',
     '#',
-    '#   enabled      default: true',
+    '#   enabled      default: provider-specific; see each adapter',
     '#   priority     default: position in this list (10, 20, ...); lower runs first',
     '#   credentials  default: exactly what the provider declares',
     '#',
@@ -69,7 +69,7 @@ export function renderDefaultConfigYaml(adapters: readonly ProviderAdapter[]): s
 
   for (const [index, adapter] of adapters.entries()) {
     out.push(`  - id: ${adapter.id}`);
-    out.push('    enabled: true');
+    out.push(`    enabled: ${adapter.schema.defaultEnabled ?? true}`);
     out.push(`    priority: ${(index + 1) * PRIORITY_STEP}`);
 
     const names = adapter.schema.credentialNames;

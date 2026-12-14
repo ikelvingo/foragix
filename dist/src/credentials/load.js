@@ -33,7 +33,7 @@ export function parseEnvFile(text) {
     return out;
 }
 export function loadCredentials(options = {}) {
-    const env = options.env ?? process.env;
+    const env = options.filePath != null ? {} : (options.env ?? process.env);
     const readFile = options.readFile ?? ((p) => readFileSync(p, 'utf8'));
     const fromEnv = new Map();
     for (const [key, value] of Object.entries(env)) {
@@ -43,14 +43,14 @@ export function loadCredentials(options = {}) {
     const fromFile = new Map();
     // A caller-named file replaces the layered search entirely; otherwise the passed layers are
     // read in order, and the later file wins, so the most specific layer is read last.
-    const files = options.filePath ? [options.filePath] : (options.filePaths ?? []);
+    const files = options.filePath != null ? [options.filePath] : (options.filePaths ?? []);
     for (const path of files) {
         let text;
         try {
             text = readFile(path);
         }
         catch (err) {
-            // A missing or unreadable file is not fatal: the environment may already provide every
+            // A missing or unreadable file contributes no credentials. Only implicit layers can fall back to an environment
             // credential. A read failure is reported to stderr with the path only, never the content.
             const code = err.code;
             if (code !== 'ENOENT') {
@@ -82,7 +82,7 @@ export function loadCredentials(options = {}) {
         get(name) {
             return resolved.get(name)?.value ?? null;
         },
-        fingerprint(names) {
+        fingerprint(names, historicalSource) {
             if (names.length === 0)
                 return null;
             const parts = [];
@@ -90,7 +90,7 @@ export function loadCredentials(options = {}) {
                 const entry = resolved.get(name);
                 if (entry === undefined)
                     return null; // any missing one means no fingerprint can be given
-                parts.push(`${name}\u0000${entry.value}\u0000${entry.source}`);
+                parts.push(`${name}\u0000${entry.value}\u0000${historicalSource ?? entry.source}`);
             }
             // Sorted so the fingerprint is order-independent: reordering credentials is not a change.
             parts.sort();

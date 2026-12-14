@@ -9,7 +9,7 @@ export interface ForagixOptions {
     readonly configPath: string | null;
     /** User data directory. The runtime database copy lives here. */
     readonly dataDir: string;
-    /** One explicit credential file; when set it replaces the `.env` search entirely. */
+    /** One explicit credential file; when set it replaces all other credential sources. */
     readonly credentialFilePath?: string | null;
     /** Ordered `.env` files outside the skill, later ones overriding earlier ones. */
     readonly credentialFilePaths?: readonly string[];
